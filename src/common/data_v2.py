@@ -1,20 +1,18 @@
-import pandas as pd
-import numpy as np
-
-from omegaconf import DictConfig
 from os.path import join
+from typing import Dict, List, Optional, Tuple
+
+import numpy as np
+import pandas as pd
 from hydra.utils import get_original_cwd
-from typing import Tuple, List, Dict
-from .types import Dataset
-from rdkit import Chem
-from typing import Optional
-
-from tdc.benchmark_group import admet_group
-from tdc.chem_utils import MolConvert
-from tdc.single_pred import ADME, Tox, HTS
-
 from ogb.graphproppred import PygGraphPropPredDataset
 from ogb.utils import smiles2graph
+from omegaconf import DictConfig
+from rdkit import Chem
+from tdc.benchmark_group import admet_group
+from tdc.chem_utils import MolConvert
+from tdc.single_pred import ADME, HTS, Tox
+
+from .types import Dataset
 
 # Tuple of train, val, test indices
 Splits = Dict[str, List[int]]
@@ -39,12 +37,21 @@ def ogb_solver(name: str, root: str, load_graphs: bool = False) -> Tuple[pd.Data
     return smiles, dataset.get_idx_split()
 
 
-def load_tdc_module_dataset(module, name: str, root: str, label: Optional[str] = None, load_graphs: bool = False) -> Tuple[pd.DataFrame, Splits]:
+def load_tdc_module_dataset(
+    module,  # =get_tdc_group(dataset_config.source.group)
+    name: str,  # =dataset_config.source.collection_name if 'labels' in dataset_config.source else dataset_config.name
+    root: str,  # = raw_dir = join(get_original_cwd(), raw_dir) = cfg.embedding.raw_directory
+    label: Optional[
+        str
+    ] = None,  # =dataset_config.source.labels if 'labels' in dataset_config.source else None,
+    load_graphs: bool = False,  # =True
+) -> Tuple[pd.DataFrame, Splits]:
+
     if label is not None:
         kwargs = {'label_name': label}
     else:
         kwargs = {}
-    data = module(name=name, path=root, **kwargs)
+    data = module(name=name, path=root, **kwargs)  # class in tdc.single_pred, is dataloader
     splits = data.get_split(method='scaffold')
     splits['train']['split'] = 'train'
     splits['valid']['split'] = 'train'
@@ -116,6 +123,34 @@ def tdc_admet_solver(module, name: str, root: str, load_graphs: bool = False) ->
     )
 
 
+def custom_solver(name: str, root: str, load_graphs: bool = False) -> Tuple[pd.DataFrame, Splits]:
+    # data = module(name=name, path=root)
+    # split = data.get_split()
+
+    # train, valid, test = split["train"], split["valid"], split["test"]
+
+    # dataset = pd.concat([train, valid, test]).reset_index(drop=True)
+
+    dataset = pd.read_csv(join(root, f"{name}.tab"), sep="\t")
+    if load_graphs:
+        converter = MolConvert(src="SMILES", dst="PyG")
+        dataset["graph"] = dataset["Drug"].map(
+            lambda smiles: {
+                **smiles2graph(smiles),
+                "x": converter(smiles).x,
+                "y": np.array([[0]]),
+            }
+        )
+    return (
+        dataset.rename(columns={"Drug": "smiles"}).drop(["Drug_ID"], axis=1, errors="ignore"),
+        {
+            "train": list(range(dataset.shape[0])),
+            "valid": [],
+            "test": [],
+        },
+    )
+
+
 def get_tdc_group(group_name: str):
     return {
         'ADME': ADME,
@@ -157,6 +192,8 @@ def load(dataset_config: DictConfig, raw_dir: str, use_hydra: bool = True) -> Da
         )
     elif dataset_config.source.name == 'OGB':
         raw_data, splits = ogb_solver(dataset_config.name, raw_dir, load_graphs=True)
+    elif dataset_config.source.name == "custom":
+        raw_data, splits = custom_solver(dataset_config.name, raw_dir, load_graphs=True)
     else:
         raise ValueError(f"Unknown dataset source: {dataset_config.source.name}")
 

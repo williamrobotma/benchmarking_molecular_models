@@ -1,11 +1,16 @@
 defaults:
   - embedding: default
   - _self_
+  # - dataset: clf_Bioavailability_Ma
+  # - dataset: clf_ogbg-molbbbp
+  - dataset: clf_tahoe100M
 
 cache: true
 
 hydra:
-  mode: MULTIRUN
+  # mode: MULTIRUN
+  mode: RUN
   sweeper:
     params:
-      +dataset: glob(*,exclude=large*)
+      # +dataset: glob(*,exclude=large*)
+

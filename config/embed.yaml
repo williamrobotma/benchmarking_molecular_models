@@ -1,15 +1,16 @@
 defaults:
   - embedding: default
   - _self_
+  - dataset: clf_tahoe100M
 
 cache: true
 illegal_smiles: config/illegal_smiles.txt
 
 hydra:
-  mode: MULTIRUN
+  mode: RUN
   sweeper:
     params:
-      +dataset: glob(*,exclude=[large*])
+      # +dataset: glob(*,exclude=[large*])
       # +dataset: glob(ogbg-molbbbp)
       # +dataset: glob(*)
       # +dataset: glob(clf_DILI)
